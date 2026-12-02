@@ -8,6 +8,7 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
+import java.util.Arrays;
 import java.util.Base64;
 
 /**
@@ -210,6 +211,12 @@ final class RmbtConn implements Closeable {
     private static final int WS_PONG   = 0xA;
     private static final int WS_CLOSE  = 0x8;
 
+    private static final int WS_MAX_SEND_FRAME = 16 * 1024;
+
+    /** Unconsumed remainder of the last binary message received. */
+    private byte[] wsPending    = new byte[0];
+    private int    wsPendingPos = 0;
+
     private void wsSendFrame(int opcode, byte[] payload) throws IOException {
         int plen = payload.length;
         ByteArrayOutputStream frame = new ByteArrayOutputStream(plen + 14);
@@ -242,8 +249,15 @@ final class RmbtConn implements Closeable {
         wsSendFrame(WS_TEXT, s.getBytes(StandardCharsets.UTF_8));
     }
 
+    /**
+     * Send binary data as frames of at most {@link #WS_MAX_SEND_FRAME} bytes;
+     * the server resets the connection on large (chunk-sized) frames.
+     */
     private void wsSendBinary(byte[] data) throws IOException {
-        wsSendFrame(WS_BINARY, data);
+        for (int off = 0; off < data.length; off += WS_MAX_SEND_FRAME) {
+            int end = Math.min(data.length, off + WS_MAX_SEND_FRAME);
+            wsSendFrame(WS_BINARY, Arrays.copyOfRange(data, off, end));
+        }
     }
 
     /** Read one complete WS message (handles fragmentation and pong replies). */
@@ -294,10 +308,16 @@ final class RmbtConn implements Closeable {
     private void wsReadBinaryInto(byte[] dest) throws IOException {
         int filled = 0;
         while (filled < dest.length) {
-            byte[] chunk = wsReadFrame();
-            int copy = Math.min(chunk.length, dest.length - filled);
-            System.arraycopy(chunk, 0, dest, filled, copy);
-            filled += copy;
+            if (wsPendingPos < wsPending.length) {
+                int copy = Math.min(wsPending.length - wsPendingPos, dest.length - filled);
+                System.arraycopy(wsPending, wsPendingPos, dest, filled, copy);
+                wsPendingPos += copy;
+                filled       += copy;
+                continue;
+            }
+            // A binary message can span several download reads.
+            wsPending    = wsReadFrame();
+            wsPendingPos = 0;
         }
     }
 
