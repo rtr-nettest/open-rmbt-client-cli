@@ -479,6 +479,18 @@ int main(int argc, char *argv[])
     }
     if (num_pings < 0) return fail("ping phase failed");
 
+    /* Ping stats (server-measured RTT) */
+    uint64_t ping_shortest_server = UINT64_MAX;
+    uint64_t server_ns_arr[MAX_PINGS];
+    for (int i = 0; i < num_pings; i++) {
+        server_ns_arr[i] = ping_results[i].server_ns;
+        if (ping_results[i].server_ns < ping_shortest_server)
+            ping_shortest_server = ping_results[i].server_ns;
+    }
+    if (ping_shortest_server == UINT64_MAX) ping_shortest_server = 0;
+    double ping_median_ns = median_u64(server_ns_arr, num_pings);
+    printf("  ping  median %.3f ms  (%d pings)\n", ping_median_ns / 1e6, num_pings);
+
     /* ── Step 4: download ────────────────────────────────────────────────────── */
     gui_state_change("DOWN");
     printf("\nDownload (%d thread(s), %us):\n", dl_threads, duration);
@@ -522,17 +534,6 @@ int main(int argc, char *argv[])
 
     double dl_mbps = (double)dl_bytes * 8.0 / (dl_ns / 1e9) / 1e6;
     double ul_mbps = (double)ul_bytes * 8.0 / (ul_ns / 1e9) / 1e6;
-
-    /* Ping stats (server-measured RTT) */
-    uint64_t ping_shortest_server = UINT64_MAX;
-    uint64_t server_ns_arr[MAX_PINGS];
-    for (int i = 0; i < num_pings; i++) {
-        server_ns_arr[i] = ping_results[i].server_ns;
-        if (ping_results[i].server_ns < ping_shortest_server)
-            ping_shortest_server = ping_results[i].server_ns;
-    }
-    if (ping_shortest_server == UINT64_MAX) ping_shortest_server = 0;
-    double ping_median_ns = median_u64(server_ns_arr, num_pings);
 
     printf("\n=== Results ===\n");
     printf("Ping:           %7.3f ms  (%d pings)\n",

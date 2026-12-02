@@ -47,8 +47,6 @@ final class Tests {
             conn.writeLine("OK");
             long serverNs = parseTimeNs(conn.readLine());
 
-            System.out.printf("  ping  client=%.3fms  server=%.3fms%n",
-                    clientNs / 1e6, serverNs / 1e6);
             Gui.pingResult(clientNs, serverNs, timeNs);
             results.add(new PingResult(clientNs, serverNs, timeNs));
         }

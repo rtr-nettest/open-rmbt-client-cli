@@ -61,11 +61,6 @@ pub fn run_ping(
         let time_line = conn.read_line()?;
         let server_ns = parse_time_ns(&time_line)?;
 
-        println!(
-            "  ping  client={:.3}ms  server={:.3}ms",
-            client_ns as f64 / 1_000_000.0,
-            server_ns as f64 / 1_000_000.0,
-        );
         crate::gui::ping_result(client_ns, server_ns, time_ns);
         results.push(PingResult { client_ns, server_ns, time_ns });
     }

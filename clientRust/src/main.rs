@@ -300,6 +300,8 @@ fn run() -> Result<()> {
         conn.quit()?;
         (r, server_version)
     };
+    let ping_median_ns = median(ping_results.iter().map(|p| p.server_ns).collect());
+    println!("  ping  median {:.3} ms  ({} pings)", ping_median_ns / 1e6, ping_results.len());
 
     // ── Step 4: download ─────────────────────────────────────────────────────
     gui::state_change("DOWN");
@@ -330,8 +332,6 @@ fn run() -> Result<()> {
 
     let dl_mbps = dl_bytes as f64 * 8.0 / (dl_ns as f64 / 1e9) / 1_000_000.0;
     let ul_mbps = ul_bytes as f64 * 8.0 / (ul_ns as f64 / 1e9) / 1_000_000.0;
-
-    let ping_median_ns = median(ping_results.iter().map(|p| p.server_ns).collect());
 
     println!("\n=== Results ===");
     println!("Ping:           {:7.3} ms  ({} pings)", ping_median_ns / 1e6, ping_results.len());

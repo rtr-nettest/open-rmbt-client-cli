@@ -241,6 +241,8 @@ public final class Main {
             pings = Tests.runPing(conn, 1.0, 10, 100);
             conn.quit();
         }
+        double pingMedianNs = median(pings.stream().mapToLong(PingResult::serverNs).toArray());
+        System.out.printf("  ping  median %.3f ms  (%d pings)%n", pingMedianNs / 1e6, pings.size());
 
         // ── Step 4: download ──────────────────────────────────────────────────
         Gui.stateChange("DOWN");
@@ -274,8 +276,6 @@ public final class Main {
 
         double dlMbps = dlBytes * 8.0 / (dlNs / 1e9) / 1e6;
         double ulMbps = ulBytes * 8.0 / (ulNs / 1e9) / 1e6;
-
-        double pingMedianNs = median(pings.stream().mapToLong(PingResult::serverNs).toArray());
 
         System.out.println("\n=== Results ===");
         System.out.printf("Ping:           %7.3f ms  (%d pings)%n", pingMedianNs / 1e6, pings.size());

@@ -67,8 +67,6 @@ int run_ping(RmbtConn *conn, double duration_secs,
         uint64_t server_ns;
         if (parse_time_ns(line, &server_ns) < 0) return -1;
 
-        printf("  ping  client=%.3fms  server=%.3fms\n",
-               client_ns / 1e6, server_ns / 1e6);
         gui_ping_result(client_ns, server_ns, time_ns);
 
         results[count].client_ns = client_ns;
