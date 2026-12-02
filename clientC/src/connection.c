@@ -53,6 +53,8 @@ static int write_all(RmbtConn *c, const void *buf, size_t len)
 #define WS_OP_PING   0x9
 #define WS_OP_PONG   0xA
 
+#define WS_MAX_SEND_FRAME (16u * 1024u)
+
 /* Send a single (client→server, masked) WebSocket frame. */
 static int ws_send_frame(RmbtConn *c, int opcode, const unsigned char *payload, size_t plen)
 {
@@ -254,17 +256,24 @@ int conn_read_exact(RmbtConn *c, unsigned char *buf, size_t len)
     if (c->protocol == PROTO_WS) {
         size_t filled = 0;
         while (filled < len) {
+            if (c->ws_pending_pos < c->ws_pending_len) {
+                size_t copy = c->ws_pending_len - c->ws_pending_pos;
+                if (copy > len - filled) copy = len - filled;
+                memcpy(buf + filled, c->ws_pending + c->ws_pending_pos, copy);
+                c->ws_pending_pos += copy;
+                filled            += copy;
+                continue;
+            }
             unsigned char *payload;
             size_t plen;
             int op = ws_recv_frame(c, &payload, &plen);
             if (op < 0) return -1;
-            if (op == WS_OP_BINARY || op == WS_OP_TEXT) {
-                size_t copy = plen;
-                if (filled + copy > len) copy = len - filled;
-                if (payload) memcpy(buf + filled, payload, copy);
-                filled += copy;
-            }
-            free(payload);
+            if (op != WS_OP_BINARY && op != WS_OP_TEXT) { free(payload); continue; }
+            /* A binary message can span several download reads. */
+            free(c->ws_pending);
+            c->ws_pending     = payload;
+            c->ws_pending_len = plen;
+            c->ws_pending_pos = 0;
         }
         return 0;
     }
@@ -281,8 +290,16 @@ int conn_read_exact(RmbtConn *c, unsigned char *buf, size_t len)
 
 int conn_write_bytes(RmbtConn *c, const unsigned char *buf, size_t len)
 {
-    if (c->protocol == PROTO_WS)
-        return ws_send_frame(c, WS_OP_BINARY, buf, len);
+    if (c->protocol == PROTO_WS) {
+        /* The server resets the connection on large (chunk-sized) frames. */
+        while (len > 0) {
+            size_t n = len < WS_MAX_SEND_FRAME ? len : WS_MAX_SEND_FRAME;
+            if (ws_send_frame(c, WS_OP_BINARY, buf, n) < 0) return -1;
+            buf += n;
+            len -= n;
+        }
+        return 0;
+    }
     return write_all(c, buf, len);
 }
 
@@ -550,5 +567,6 @@ void conn_free(RmbtConn *c)
     }
     if (c->ssl_ctx) SSL_CTX_free(c->ssl_ctx);
     if (c->fd >= 0)  close(c->fd);
+    free(c->ws_pending);
     free(c);
 }

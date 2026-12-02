@@ -20,6 +20,10 @@ typedef struct {
     /* single-byte read-ahead buffer for line reading */
     unsigned char peek;
     int           peek_valid;
+    /* WS: unconsumed remainder of the last binary message received */
+    unsigned char *ws_pending;
+    size_t         ws_pending_len;
+    size_t         ws_pending_pos;
 } RmbtConn;
 
 /* Connect + HTTP/WS upgrade.  Returns NULL on error (message printed to stderr). */
