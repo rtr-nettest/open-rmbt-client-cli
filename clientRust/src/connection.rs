@@ -1,6 +1,6 @@
 use anyhow::{bail, Context, Result};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
 use std::net::TcpStream;
 use std::sync::Arc;
 use std::time::Duration;
@@ -58,6 +58,7 @@ enum ConnInner {
 /// A single connection to an RMBT test server, after HTTP upgrade and greeting.
 pub struct RmbtConn {
     inner:              ConnInner,
+    ws_download_buffer: Cursor<Vec<u8>>,
     pub chunk_size:     usize,
     pub chunk_size_min: usize,
     pub chunk_size_max: usize,
@@ -106,6 +107,7 @@ impl RmbtConn {
 
         Ok(Self {
             inner,
+            ws_download_buffer: Cursor::new(Vec::new()),
             chunk_size:     4096,
             chunk_size_min: 1024,
             chunk_size_max: 4 * 1024 * 1024,
@@ -230,11 +232,15 @@ impl RmbtConn {
             ConnInner::Ws(ws) => {
                 let mut filled = 0;
                 while filled < buf.len() {
+                    let n = self.ws_download_buffer.read(&mut buf[filled..])?;
+                    if n > 0 {
+                        filled += n;
+                        continue;
+                    }
                     match ws.read().map_err(|e| anyhow::anyhow!("ws read: {e}"))? {
                         Message::Binary(b) => {
-                            let n = b.len().min(buf.len() - filled);
-                            buf[filled..filled + n].copy_from_slice(&b[..n]);
-                            filled += n;
+                            // A binary message can span several download reads.
+                            self.ws_download_buffer = Cursor::new(b.to_vec());
                         }
                         Message::Ping(d) => { ws.send(Message::Pong(d)).ok(); }
                         Message::Close(_) => bail!("WebSocket closed during download"),
